@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Trailer window</title>
+<style>html,body,iframe{margin:0;border:0;width:100%;height:100%;background:#000;overflow:hidden;display:block}</style></head><body>
+<script>
+// Shows one YouTube video (?v=its 11 characters) with YouTube's own player, and passes its state to the page around it.
+(function () {
+  var v = (/[?&]v=([\w-]{11})(?:&|$)/.exec(location.search) || [])[1], f, t;
+  function tell(o) { o.trailer = 1; if (parent !== window) parent.postMessage(JSON.stringify(o), '*'); }
+  if (!v) { tell({ error: 2 }); return; }
+  f = document.createElement('iframe'); f.allow = 'autoplay; encrypted-media; fullscreen';
+  f.src = 'https://www.youtube-nocookie.com/embed/' + v + '?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+  function call(name, args) { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: name, args: args || [] }), 'https://www.youtube-nocookie.com'); }
+  window.addEventListener('message', function (e) {
+    var d; try { d = JSON.parse(e.data); } catch (x) { return; }
+    if (!d) return;
+    if (e.source === f.contentWindow) {
+      if (d.event === 'onError') tell({ error: d.info });
+      if (d.event === 'onStateChange') tell({ state: d.info });
+      if (d.event === 'infoDelivery' && d.info) { if (d.info.playerState !== undefined) tell({ state: d.info.playerState }); if (d.info.currentTime !== undefined) t = d.info.currentTime; }
+    } else if (e.source === parent) {
+      if (d.do === 'play') call('playVideo');
+      if (d.do === 'pause') call('pauseVideo');
+      if (d.do === 'skip' && isFinite(d.by)) call('seekTo', [Math.max(0, (t || 0) + Number(d.by)), true]);
+    }
+  });
+  // YouTube's player starts reporting once it has been asked to.
+  f.onload = function () { var n = 0, i = setInterval(function () { f.contentWindow.postMessage('{"event":"listening","id":1}', 'https://www.youtube-nocookie.com'); if (++n > 10) clearInterval(i); }, 300); };
+  document.body.appendChild(f);
+})();
+</script></body></html>
